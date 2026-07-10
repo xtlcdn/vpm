@@ -154,7 +154,6 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
   const addListingToVccHelp = document.getElementById('addListingToVccHelp');
   const addListingToVccHelpClose = document.getElementById('addListingToVccHelpClose');
   const listingUrlFields = document.querySelectorAll('.listing-url-field');
-  const listingName = document.getElementById('listingName');
 
   const rowMoreMenu = document.getElementById('rowMoreMenu');
   const rowMoreMenuDownload = document.getElementById('rowMoreMenuDownload');
@@ -623,15 +622,15 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
     }
   });
 
-  const listingIndexUrl = new URL(INDEX_JSON_PATH, window.location.href);
-  fetch(listingIndexUrl.toString())
-    .then(async (response) => {
+  (async () => {
+    const listingIndexUrl = new URL(INDEX_JSON_PATH, window.location.href);
+    try {
+      const response = await fetch(listingIndexUrl.toString());
       if (!response.ok) {
         throw new Error(`Failed to fetch listing index: ${response.status} ${response.statusText}`);
       }
-      return response.json();
-    })
-    .then((listing) => {
+
+      const listing = await response.json();
       const resolvedListingUrl = resolveUrl(listing.url, listingIndexUrl.toString());
       const listingUrl = resolvedListingUrl ?? listingIndexUrl.toString();
       updateListingUrlFields(listingUrl);
@@ -645,10 +644,11 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
       Object.assign(PACKAGES, packageIndex);
       Object.keys(packageTypeCache).forEach((key) => delete packageTypeCache[key]);
       renderPackageRows();
-      listingName.textContent = listing.name ?? listingName.textContent;
-    })
-    .catch((error) => {
-      listingName.textContent = 'Failed to load package listing';
+      if (listing.name) {
+        document.title = `${listing.name} - ${document.title}`;
+      }
+    } catch (error) {
       console.error(error);
-    });
+    }
+  })();
 })();

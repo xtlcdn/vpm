@@ -119,6 +119,22 @@ h1 {
   flex-grow:1;
 }
 
+[data-listing-url-container] {
+  flex-wrap: wrap;
+  column-gap: 0.5rem;
+  row-gap: 0.5rem;
+}
+
+[data-listing-url-container] > .ms-2 {
+  margin-left: 0;
+}
+
+[data-listing-url-container] .vccUrlField {
+  flex: 1 1 18rem;
+  max-width: 100%;
+  min-width: min(450px, 100%);
+}
+
 #addListingToVccHelp {
   z-index: 11;
 }
