@@ -62,11 +62,11 @@
         {{~ end; ~}}
       </div>
     </div>
-    <div class="addToVccBlock mt-4 row align-items-center">
-      <fluent-text-field aria-readonly="true" id="vccUrlField" class="vccUrlField" readonly value="">
+    <div class="addToVccBlock mt-4 row align-items-center" data-listing-url-container>
+      <fluent-text-field aria-readonly="true" class="vccUrlField listing-url-field" readonly value="">
       </fluent-text-field>
-      <fluent-button appearance="accent" class="ms-2" id="vccAddRepoButton" >Add to VCC</fluent-button>
-      <fluent-button class="ms-2" id="vccUrlFieldCopy">
+      <fluent-button appearance="accent" class="ms-2 add-listing-to-vcc-button">Add to VCC/ALCOM</fluent-button>
+      <fluent-button class="ms-2 copy-listing-url-button">
         <svg slot="start" width="20" height="20" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
           <use href="#addicon"></use>
         </svg>
@@ -75,7 +75,7 @@
       <fluent-tooltip id="urlBarHelpTooltip" anchor="urlBarHelp">
         How to add a listing to your VCC
       </fluent-tooltip>
-      <fluent-button id="urlBarHelp" appearance="stealth" class="ms-2">
+      <fluent-button id="urlBarHelp" appearance="stealth" class="ms-2 open-vcc-help-button">
         <svg width="20" height="20" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
           <use href="#helpicon"></use>
         </svg>
@@ -109,10 +109,11 @@
           <li class="mb-2">Go to any of your projects to see the packages from the newly added listing.</li>
         </ul>
         <h5 class="m-0 mb-2">Listing URL</h5>
-        <div class="row align-items-center">
-          <fluent-text-field aria-readonly="true" id="vccListingInfoUrlField" class="vccUrlField" readonly value="">
+        <div class="row align-items-center" data-listing-url-container>
+          <fluent-text-field aria-readonly="true" class="vccUrlField listing-url-field" readonly value="">
           </fluent-text-field>
-          <fluent-button class="ms-2" id="vccListingInfoUrlFieldCopy">
+          <fluent-button appearance="accent" class="ms-2 add-listing-to-vcc-button">Add to VCC/ALCOM</fluent-button>
+          <fluent-button class="ms-2 copy-listing-url-button">
             <svg slot="start" width="20" height="20" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
               <use href="#addicon"></use>
             </svg>
@@ -160,23 +161,7 @@
           </fluent-button>
         </div>
         <h5 class="m-0">Package Info</h5>
-        <p class="mb-4 mt-1" id="packageInfoDescription">
-          Package Description
-        </p>
-        <div class="row mb-4">
-          <fluent-button id="packageInfoDownloadZip" appearance="accent">
-            <svg slot="start" width="20" height="20" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
-              <use href="#downloadicon"></use>
-            </svg>
-            <span id="packageInfoDownloadZipLabel">Download .ZIP</span>
-          </fluent-button>
-          <fluent-button id="packageInfoDownloadInstaller" class="ms-2">
-            <svg slot="start" width="20" height="20" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
-              <use href="#downloadicon"></use>
-            </svg>
-            <span id="packageInfoDownloadInstallerLabel">Download Installer (.unitypackage)</span>
-          </fluent-button>
-        </div>
+        <p class="mb-4 mt-1" id="packageInfoDescription">Package Description</p>
         <h5 class="m-0">Author</h5>
         <p class="mb-4 mt-1">
           <a href="#" target="_blank" id="packageInfoAuthor">Author Name</a>
@@ -195,11 +180,30 @@
           <a href="#" class="mb-4 mt-1" id="packageInfoLicense">License</a>
           <span class="mb-4 mt-1 hidden" id="packageInfoLicenseText"></span>
         </div>
+        <div class="col hidden">
+          <a href="#" class="mb-4 mt-1 hidden" id="packageInfoChangeLog" target="_blank" rel="noopener noreferrer">Change Log</a>
+          <a href="#" class="mb-4 mt-1 hidden" id="packageInfoDocumentation" target="_blank" rel="noopener noreferrer">Documentation</a>
+        </div>
+        <div class="row mb-4">
+          <fluent-button id="packageInfoDownloadZip" appearance="accent">
+            <svg slot="start" width="20" height="20" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+              <use href="#downloadicon"></use>
+            </svg>
+            <span id="packageInfoDownloadZipLabel">Download .ZIP</span>
+          </fluent-button>
+          <fluent-button id="packageInfoDownloadInstaller" class="ms-2">
+            <svg slot="start" width="20" height="20" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+              <use href="#downloadicon"></use>
+            </svg>
+            <span id="packageInfoDownloadInstallerLabel">Download Installer (.unitypackage)</span>
+          </fluent-button>
+        </div>
         <h5 class="m-0 mb-2">Listing URL</h5>
-        <div class="row align-items-center">
-          <fluent-text-field aria-readonly="true" id="packageInfoVccUrlField" class="vccUrlField" readonly value="">
+        <div class="row align-items-center" data-listing-url-container>
+          <fluent-text-field aria-readonly="true" class="vccUrlField listing-url-field" readonly value="">
           </fluent-text-field>
-          <fluent-button class="ms-2" id="packageInfoVccUrlFieldCopy">
+          <fluent-button appearance="accent" class="ms-2 add-listing-to-vcc-button">Add to VCC/ALCOM</fluent-button>
+          <fluent-button class="ms-2 copy-listing-url-button">
             <svg slot="start" width="20" height="20" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
               <use href="#addicon"></use>
             </svg>
@@ -208,7 +212,7 @@
           <fluent-tooltip id="packageInfoListingTooltip" anchor="packageInfoListingHelp">
             How to add a listing to your VCC
           </fluent-tooltip>
-          <fluent-button id="packageInfoListingHelp" class="ms-2">
+          <fluent-button id="packageInfoListingHelp" class="ms-2 open-vcc-help-button">
             <svg width="20" height="20" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
               <use href="#helpicon"></use>
             </svg>

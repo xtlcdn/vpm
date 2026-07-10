@@ -1,4 +1,9 @@
-import { baseLayerLuminance, StandardLuminance, accentBaseColor, SwatchRGB } from 'https://unpkg.com/@fluentui/web-components@2.6.1';
+import {
+  baseLayerLuminance,
+  StandardLuminance,
+  accentBaseColor,
+  SwatchRGB,
+} from 'https://unpkg.com/@fluentui/web-components@2.6.1';
 import { createUnityPackage, downloadUnityPackage } from './vpai_creator.js';
 
 const INDEX_JSON_PATH = './index.json';
@@ -7,20 +12,19 @@ let LISTING_URL = '';
 const PACKAGES = {};
 
 const setTheme = () => {
-  baseLayerLuminance.setValueFor(document.documentElement, window.matchMedia('(prefers-color-scheme: dark)').matches ?
-    StandardLuminance.DarkMode :
-    StandardLuminance.LightMode
+  const prefersDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  baseLayerLuminance.setValueFor(
+    document.documentElement,
+    prefersDarkMode ? StandardLuminance.DarkMode : StandardLuminance.LightMode,
   );
   accentBaseColor.setValueFor(document.documentElement, SwatchRGB.create(0.83, 0.47, 0));
 };
 
-const asObject = value => (typeof value === 'object' && value !== null ? value : {});
+const asObject = (value) => (typeof value === 'object' && value !== null ? value : {});
 const getField = (value, ...keys) => {
   const obj = asObject(value);
-  for (const key of keys) {
-    if (obj[key] !== undefined && obj[key] !== null) return obj[key];
-  }
-  return undefined;
+  const foundKey = keys.find((key) => obj[key] !== undefined && obj[key] !== null);
+  return foundKey ? obj[foundKey] : undefined;
 };
 
 const resolveUrl = (url, baseUrl) => {
@@ -33,7 +37,19 @@ const resolveUrl = (url, baseUrl) => {
   }
 };
 
-const getAuthorData = author => {
+const renderPackageExternalLink = (container, element, url) => {
+  const externalLink = element;
+  if (!url) {
+    container.classList.add('hidden');
+    externalLink.href = '#';
+    return;
+  }
+
+  container.classList.remove('hidden');
+  externalLink.href = url;
+};
+
+const getAuthorData = (author) => {
   if (typeof author === 'string') {
     return { name: author, email: '', url: '' };
   }
@@ -45,19 +61,9 @@ const getAuthorData = author => {
   };
 };
 
-const normalizeInfoLink = infoLink => {
-  if (!infoLink) return { url: '', text: '' };
-  if (typeof infoLink === 'string') return { url: infoLink, text: 'Learn More' };
-  const normalized = asObject(infoLink);
-  return {
-    url: normalized.url ?? '',
-    text: normalized.text ?? 'Learn More',
-  };
-};
+const sanitizeFileName = (value) => value.replace(/[[\]/\\?%*:|"<>]/g, '_');
 
-const sanitizeFileName = value => value.replace(/[\[\]\/\\?%*:|"<>]/g, '_');
-
-const getVersionComparator = semverLibrary => (a, b) => {
+const getVersionComparator = (semverLibrary) => (a, b) => {
   const aValid = semverLibrary.valid(a);
   const bValid = semverLibrary.valid(b);
 
@@ -69,24 +75,25 @@ const getVersionComparator = semverLibrary => (a, b) => {
 
 const getDefaultVersion = (versionList, semverLibrary) => {
   const stableVersions = versionList
-    .filter(version => semverLibrary.valid(version) && !semverLibrary.prerelease(version))
+    .filter((version) => semverLibrary.valid(version) && !semverLibrary.prerelease(version))
     .sort(getVersionComparator(semverLibrary));
   if (stableVersions.length > 0) return stableVersions[0];
 
   const validVersions = versionList
-    .filter(version => semverLibrary.valid(version))
+    .filter((version) => semverLibrary.valid(version))
     .sort(getVersionComparator(semverLibrary));
   if (validVersions.length > 0) return validVersions[0];
 
-  return [...versionList].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0] ?? null;
+  return [...versionList]
+    .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0] ?? null;
 };
 
 const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
   const packageIndex = {};
-  for (const [packageId, packageData] of Object.entries(asObject(packages))) {
+  Object.entries(asObject(packages)).forEach(([packageId, packageData]) => {
     const versions = asObject(packageData.versions);
     const versionList = Object.keys(versions);
-    if (versionList.length === 0) continue;
+    if (versionList.length === 0) return;
 
     const sortedVersions = [...versionList].sort(getVersionComparator(semverLibrary));
     const latestStableVersion = getDefaultVersion(versionList, semverLibrary) ?? sortedVersions[0];
@@ -105,6 +112,20 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
             description: versionInfo.description ?? '',
             keywords: Array.isArray(versionInfo.keywords) ? versionInfo.keywords : [],
             dependencies: asObject(versionInfo.vpmDependencies),
+            changelogUrl: resolveUrl(
+              getField(versionInfo, 'changelogUrl', 'changelogURL'),
+              listingJsonUrl,
+            ),
+            documentationUrl: resolveUrl(
+              getField(
+                versionInfo,
+                'documentationUrl',
+                'documentationURL',
+                'docsUrl',
+                'docsURL',
+              ),
+              listingJsonUrl,
+            ),
             version,
             packageId,
           }];
@@ -114,7 +135,7 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
       latestStableVersion,
       selectedVersion,
     };
-  }
+  });
   return packageIndex;
 };
 
@@ -130,25 +151,10 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
   const packageGrid = document.getElementById('packageGrid');
   const packageRowTemplate = document.getElementById('packageRowTemplate');
   const searchInput = document.getElementById('searchInput');
-  const urlBarHelpButton = document.getElementById('urlBarHelp');
   const addListingToVccHelp = document.getElementById('addListingToVccHelp');
   const addListingToVccHelpClose = document.getElementById('addListingToVccHelpClose');
-  const vccListingInfoUrlField = document.getElementById('vccListingInfoUrlField');
-  const vccListingInfoUrlFieldCopy = document.getElementById('vccListingInfoUrlFieldCopy');
-  const vccAddRepoButton = document.getElementById('vccAddRepoButton');
-  const vccUrlField = document.getElementById('vccUrlField');
-  const vccUrlFieldCopy = document.getElementById('vccUrlFieldCopy');
-  const packageInfoVccUrlField = document.getElementById('packageInfoVccUrlField');
-  const listingBanner = document.getElementById('listingBanner');
+  const listingUrlFields = document.querySelectorAll('.listing-url-field');
   const listingName = document.getElementById('listingName');
-  const listingDescription = document.getElementById('listingDescription');
-  const listingAuthorEmail = document.getElementById('listingAuthorEmail');
-  const publishedByTooltip = document.getElementById('publishedByTooltip');
-  const listingAuthorLink = document.getElementById('listingAuthorLink');
-  const listingInfoLinkTop = document.getElementById('listingInfoLinkTop');
-  const listingInfoLinkBottom = document.getElementById('listingInfoLinkBottom');
-  const listingInfoLinkTopAnchor = document.getElementById('listingInfoLinkTopAnchor');
-  const listingInfoLinkBottomAnchor = document.getElementById('listingInfoLinkBottomAnchor');
 
   const rowMoreMenu = document.getElementById('rowMoreMenu');
   const rowMoreMenuDownload = document.getElementById('rowMoreMenuDownload');
@@ -167,25 +173,26 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
   const packageInfoKeywords = document.getElementById('packageInfoKeywords');
   const packageInfoLicense = document.getElementById('packageInfoLicense');
   const packageInfoLicenseText = document.getElementById('packageInfoLicenseText');
+  const packageInfoChangeLog = document.getElementById('packageInfoChangeLog');
+  const packageInfoDocumentation = document.getElementById('packageInfoDocumentation');
   const packageInfoDownloadZip = document.getElementById('packageInfoDownloadZip');
   const packageInfoDownloadInstaller = document.getElementById('packageInfoDownloadInstaller');
   const packageInfoDownloadInstallerLabel = document.getElementById('packageInfoDownloadInstallerLabel');
-  const packageInfoVccUrlFieldCopy = document.getElementById('packageInfoVccUrlFieldCopy');
 
   let activeInfoPackageId = null;
   const packageTypeCache = {};
 
-  const getSelectedVersionInfo = packageId => {
+  const getSelectedVersionInfo = (packageId) => {
     const packageInfo = PACKAGES[packageId];
     if (!packageInfo) return null;
-    const selectedVersion = packageInfo.selectedVersion;
+    const { selectedVersion } = packageInfo;
     return packageInfo.versions[selectedVersion] ?? null;
   };
 
-  const getLatestStableVersionInfo = packageId => {
+  const getLatestStableVersionInfo = (packageId) => {
     const packageInfo = PACKAGES[packageId];
     if (!packageInfo) return null;
-    const latestStableVersion = packageInfo.latestStableVersion;
+    const { latestStableVersion } = packageInfo;
     return packageInfo.versions[latestStableVersion] ?? null;
   };
 
@@ -205,16 +212,17 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
     if (dependencyIds.includes('com.vrchat.avatars')) {
       hasAvatarDependency = true;
     }
-    for (const dependencyId of dependencyIds) {
-      if (!PACKAGES[dependencyId]) continue;
+    const hasWorldDependency = dependencyIds.some((dependencyId) => {
+      if (!PACKAGES[dependencyId]) return false;
       const dependencyType = getPackageType(dependencyId, new Set(visited));
-      if (dependencyType === 'World') {
-        packageTypeCache[packageId] = 'World';
-        return 'World';
-      }
       if (dependencyType === 'Avatar') {
         hasAvatarDependency = true;
       }
+      return dependencyType === 'World';
+    });
+    if (hasWorldDependency) {
+      packageTypeCache[packageId] = 'World';
+      return 'World';
     }
 
     const resolvedType = hasAvatarDependency ? 'Avatar' : 'Any';
@@ -222,7 +230,7 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
     return resolvedType;
   };
 
-  const downloadZipForVersion = versionInfo => {
+  const downloadZipForVersion = (versionInfo) => {
     if (!versionInfo?.url) return false;
     const { pathname } = new URL(versionInfo.url);
     const lastDotIndex = pathname.lastIndexOf('.');
@@ -235,20 +243,22 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
     return true;
   };
 
-  const downloadInstallerForVersion = async versionInfo => {
+  const downloadInstallerForVersion = async (versionInfo) => {
     const installerContent = await createUnityPackage({
       vpmRepositories: [LISTING_URL],
       vpmDependencies: { [versionInfo.packageId]: versionInfo.version },
     });
-    const installerFileName = sanitizeFileName(`${versionInfo.displayName}-${versionInfo.version}-installer.unitypackage`);
+    const installerFileName = sanitizeFileName(
+      `${versionInfo.displayName}-${versionInfo.version}-installer.unitypackage`,
+    );
     downloadUnityPackage(installerContent, installerFileName);
   };
 
-  const updateListingUrlFields = url => {
+  const updateListingUrlFields = (url) => {
     LISTING_URL = url;
-    vccUrlField.value = url;
-    vccListingInfoUrlField.value = url;
-    packageInfoVccUrlField.value = url;
+    listingUrlFields.forEach((field) => {
+      field.value = url;
+    });
   };
 
   const renderPackageKeywords = (keywords = []) => {
@@ -259,12 +269,12 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
 
     packageInfoKeywords.parentElement.classList.remove('hidden');
     packageInfoKeywords.innerHTML = '';
-    for (const keyword of keywords) {
+    keywords.forEach((keyword) => {
       const keywordDiv = document.createElement('div');
       keywordDiv.classList.add('me-2', 'mb-2', 'badge');
       keywordDiv.textContent = keyword;
       packageInfoKeywords.appendChild(keywordDiv);
-    }
+    });
   };
 
   const renderPackageLicense = (license, licensesUrl) => {
@@ -287,9 +297,11 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
     }
   };
 
-  const renderPackageDependencies = dependencies => {
+  let openPackageInfo;
+
+  const renderPackageDependencies = (dependencies) => {
     packageInfoDependencies.innerHTML = '';
-    for (const [name, version] of Object.entries(asObject(dependencies))) {
+    Object.entries(asObject(dependencies)).forEach(([name, version]) => {
       const depRow = document.createElement('li');
       depRow.classList.add('mb-2');
       const dependencyLink = document.createElement('a');
@@ -297,7 +309,7 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
       dependencyLink.textContent = name;
       if (isInternalPackage) {
         dependencyLink.href = '###';
-        dependencyLink.addEventListener('click', event => {
+        dependencyLink.addEventListener('click', (event) => {
           event.preventDefault();
           openPackageInfo(name);
         });
@@ -310,7 +322,7 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
       depRow.appendChild(dependencyLink);
       depRow.appendChild(document.createTextNode(` @ v${version}`));
       packageInfoDependencies.appendChild(depRow);
-    }
+    });
   };
 
   const modalControl = packageInfoModal.shadowRoot?.querySelector('.control');
@@ -327,17 +339,7 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
     }, 1);
   };
 
-  const openPackageInfo = packageId => {
-    if (!PACKAGES[packageId]) {
-      console.error(`Did not find package ${packageId}.`, PACKAGES);
-      return;
-    }
-    activeInfoPackageId = packageId;
-    renderPackageInfo(packageId);
-    packageInfoModal.hidden = false;
-  };
-
-  const renderPackageInfo = packageId => {
+  function renderPackageInfo(packageId) {
     const packageData = PACKAGES[packageId];
     const selectedVersionInfo = getSelectedVersionInfo(packageId);
     if (!packageData || !selectedVersionInfo) {
@@ -369,21 +371,41 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
     }
 
     packageInfoVersionSelect.innerHTML = '';
-    for (const version of packageData.sortedVersions) {
+    packageData.sortedVersions.forEach((version) => {
       const option = document.createElement('fluent-option');
       option.value = version;
       option.textContent = version;
       packageInfoVersionSelect.appendChild(option);
-    }
+    });
     packageInfoVersionSelect.value = packageData.selectedVersion;
 
     renderPackageKeywords(selectedVersionInfo.keywords);
     renderPackageLicense(selectedVersionInfo.license, selectedVersionInfo.licensesUrl);
+    renderPackageExternalLink(
+      packageInfoChangeLog,
+      packageInfoChangeLog,
+      selectedVersionInfo.changelogUrl,
+    );
+    renderPackageExternalLink(
+      packageInfoDocumentation,
+      packageInfoDocumentation,
+      selectedVersionInfo.documentationUrl,
+    );
     renderPackageDependencies(selectedVersionInfo.dependencies);
     updatePackageInfoModalHeight();
+  }
+
+  openPackageInfo = (packageId) => {
+    if (!PACKAGES[packageId]) {
+      console.error(`Did not find package ${packageId}.`, PACKAGES);
+      return;
+    }
+    activeInfoPackageId = packageId;
+    renderPackageInfo(packageId);
+    packageInfoModal.hidden = false;
   };
 
-  const createPackageRow = packageId => {
+  const createPackageRow = (packageId) => {
     const packageVersionInfo = getLatestStableVersionInfo(packageId);
     if (!packageVersionInfo) return null;
 
@@ -401,9 +423,7 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
   };
 
   const renderPackageRows = () => {
-    for (const existingRow of packageGrid.querySelectorAll('.package-row')) {
-      existingRow.remove();
-    }
+    packageGrid.querySelectorAll('.package-row').forEach((existingRow) => existingRow.remove());
 
     const packageIds = Object.keys(PACKAGES).sort((a, b) => {
       const packageA = getLatestStableVersionInfo(a);
@@ -413,19 +433,24 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
       return nameA.localeCompare(nameB);
     });
 
-    for (const packageId of packageIds) {
+    packageIds.forEach((packageId) => {
       const row = createPackageRow(packageId);
       if (row) packageGrid.appendChild(row);
-    }
+    });
   };
 
-  const hideRowMoreMenu = event => {
-    if (event?.target && (rowMoreMenu.contains(event.target) || event.target.closest('.rowMenuButton'))) return;
+  const hideRowMoreMenu = (event) => {
+    if (
+      event?.target
+      && (rowMoreMenu.contains(event.target) || event.target.closest('.rowMenuButton'))
+    ) {
+      return;
+    }
     document.removeEventListener('click', hideRowMoreMenu);
     rowMoreMenu.hidden = true;
   };
 
-  const showRowMoreMenu = anchorElement => {
+  const showRowMoreMenu = (anchorElement) => {
     const anchorRect = anchorElement.getBoundingClientRect();
     rowMoreMenu.style.top = `${anchorRect.bottom + window.scrollY}px`;
     rowMoreMenu.style.left = `${anchorRect.right + window.scrollX - 120}px`;
@@ -438,45 +463,59 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
   searchInput.addEventListener('input', ({ target: { value = '' } }) => {
     const rows = packageGrid.querySelectorAll('.package-row');
     const normalized = value.toLowerCase();
-    rows.forEach(row => {
+    rows.forEach((row) => {
+      const rowElement = row;
       if (value === '') {
-        row.style.display = 'grid';
+        rowElement.style.display = 'grid';
         return;
       }
 
-      const shouldShow =
-        row.dataset?.packageName?.toLowerCase()?.includes(normalized) ||
-        row.dataset?.packageId?.toLowerCase()?.includes(normalized);
-      row.style.display = shouldShow ? 'grid' : 'none';
+      const shouldShow = rowElement.dataset?.packageName?.toLowerCase()?.includes(normalized)
+        || rowElement.dataset?.packageId?.toLowerCase()?.includes(normalized);
+      rowElement.style.display = shouldShow ? 'grid' : 'none';
     });
   });
 
-  urlBarHelpButton.addEventListener('click', () => addListingToVccHelp.hidden = false);
-  addListingToVccHelpClose.addEventListener('click', () => addListingToVccHelp.hidden = true);
-
-  vccListingInfoUrlFieldCopy.addEventListener('click', () => {
-    vccListingInfoUrlField.select();
-    navigator.clipboard.writeText(vccListingInfoUrlField.value);
-    vccListingInfoUrlFieldCopy.appearance = 'accent';
-    setTimeout(() => vccListingInfoUrlFieldCopy.appearance = 'neutral', 1000);
+  addListingToVccHelpClose.addEventListener('click', () => {
+    addListingToVccHelp.hidden = true;
   });
 
-  vccAddRepoButton.addEventListener('click', () => {
-    if (!LISTING_URL) {
-      console.error('Listing URL is not initialized.');
+  document.addEventListener('click', (event) => {
+    const helpButton = event.target.closest('.open-vcc-help-button');
+    if (helpButton) {
+      addListingToVccHelp.hidden = false;
       return;
     }
-    window.location.assign(`vcc://vpm/addRepo?url=${encodeURIComponent(LISTING_URL)}`);
+
+    const addToVccButton = event.target.closest('.add-listing-to-vcc-button');
+    if (addToVccButton) {
+      if (!LISTING_URL) {
+        console.error('Listing URL is not initialized.');
+        return;
+      }
+      window.location.assign(`vcc://vpm/addRepo?url=${encodeURIComponent(LISTING_URL)}`);
+      return;
+    }
+
+    const copyButton = event.target.closest('.copy-listing-url-button');
+    if (!copyButton) return;
+
+    const container = copyButton.closest('[data-listing-url-container]');
+    const urlField = container?.querySelector('.listing-url-field');
+    if (!urlField) {
+      console.error('Unable to locate listing URL field for copy action.');
+      return;
+    }
+
+    urlField.select();
+    navigator.clipboard.writeText(urlField.value);
+    copyButton.appearance = 'accent';
+    setTimeout(() => {
+      copyButton.appearance = 'neutral';
+    }, 1000);
   });
 
-  vccUrlFieldCopy.addEventListener('click', () => {
-    vccUrlField.select();
-    navigator.clipboard.writeText(vccUrlField.value);
-    vccUrlFieldCopy.appearance = 'accent';
-    setTimeout(() => vccUrlFieldCopy.appearance = 'neutral', 1000);
-  });
-
-  packageGrid.addEventListener('click', event => {
+  packageGrid.addEventListener('click', (event) => {
     const menuButton = event.target.closest('.rowMenuButton');
     if (menuButton) {
       event.stopPropagation();
@@ -499,20 +538,24 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
     }
   });
 
-  rowMoreMenuDownload.addEventListener('click', event => {
+  rowMoreMenuDownload.addEventListener('click', (event) => {
     event.stopPropagation();
-    const latestStableVersionInfo = activeMenuPackageId ? getLatestStableVersionInfo(activeMenuPackageId) : null;
+    const latestStableVersionInfo = activeMenuPackageId
+      ? getLatestStableVersionInfo(activeMenuPackageId)
+      : null;
     if (!downloadZipForVersion(latestStableVersionInfo)) {
       console.error(`Did not find a downloadable URL for package ${activeMenuPackageId}.`);
     }
     hideRowMoreMenu();
   });
 
-  rowMoreMenuDownloadInstaller.addEventListener('click', async event => {
+  rowMoreMenuDownloadInstaller.addEventListener('click', async (event) => {
     event.stopPropagation();
     if (rowMoreMenuDownloadInstaller.dataset.loading === 'true') return;
 
-    const latestStableVersionInfo = activeMenuPackageId ? getLatestStableVersionInfo(activeMenuPackageId) : null;
+    const latestStableVersionInfo = activeMenuPackageId
+      ? getLatestStableVersionInfo(activeMenuPackageId)
+      : null;
     if (!latestStableVersionInfo) {
       console.error(`Did not find package ${activeMenuPackageId}.`, PACKAGES);
       hideRowMoreMenu();
@@ -535,7 +578,9 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
     }
   });
 
-  packageInfoModalClose.addEventListener('click', () => packageInfoModal.hidden = true);
+  packageInfoModalClose.addEventListener('click', () => {
+    packageInfoModal.hidden = true;
+  });
 
   packageInfoVersionSelect.addEventListener('change', ({ target }) => {
     if (!activeInfoPackageId) return;
@@ -578,36 +623,31 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
     }
   });
 
-  packageInfoVccUrlFieldCopy.addEventListener('click', () => {
-    packageInfoVccUrlField.select();
-    navigator.clipboard.writeText(packageInfoVccUrlField.value);
-    packageInfoVccUrlFieldCopy.appearance = 'accent';
-    setTimeout(() => packageInfoVccUrlFieldCopy.appearance = 'neutral', 1000);
-  });
-
-  const packageInfoListingHelp = document.getElementById('packageInfoListingHelp');
-  packageInfoListingHelp.addEventListener('click', () => addListingToVccHelp.hidden = false);
-
   const listingIndexUrl = new URL(INDEX_JSON_PATH, window.location.href);
   fetch(listingIndexUrl.toString())
-    .then(async response => {
+    .then(async (response) => {
       if (!response.ok) {
         throw new Error(`Failed to fetch listing index: ${response.status} ${response.statusText}`);
       }
       return response.json();
     })
-    .then(listing => {
-      const listingUrl = resolveUrl(listing.url, listingIndexUrl.toString()) ?? listingIndexUrl.toString();
+    .then((listing) => {
+      const resolvedListingUrl = resolveUrl(listing.url, listingIndexUrl.toString());
+      const listingUrl = resolvedListingUrl ?? listingIndexUrl.toString();
       updateListingUrlFields(listingUrl);
 
-      const packageIndex = buildPackageIndex(listing.packages, semverLibrary, listingIndexUrl.toString());
-      Object.keys(PACKAGES).forEach(key => delete PACKAGES[key]);
+      const packageIndex = buildPackageIndex(
+        listing.packages,
+        semverLibrary,
+        listingIndexUrl.toString(),
+      );
+      Object.keys(PACKAGES).forEach((key) => delete PACKAGES[key]);
       Object.assign(PACKAGES, packageIndex);
-      Object.keys(packageTypeCache).forEach(key => delete packageTypeCache[key]);
+      Object.keys(packageTypeCache).forEach((key) => delete packageTypeCache[key]);
       renderPackageRows();
       listingName.textContent = listing.name ?? listingName.textContent;
     })
-    .catch(error => {
+    .catch((error) => {
       listingName.textContent = 'Failed to load package listing';
       console.error(error);
     });

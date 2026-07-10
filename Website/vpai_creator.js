@@ -1,4 +1,5 @@
-// Baseed on VPMPackageAutoInstaller by anatawa12 - License: https://github.com/anatawa12/VPMPackageAutoInstaller/blob/master/LICENSE
+// Based on VPMPackageAutoInstaller by anatawa12.
+// License: https://github.com/anatawa12/VPMPackageAutoInstaller/blob/master/LICENSE
 /**
  * Browser-only bare-bones creator module.
  *
@@ -7,20 +8,11 @@
  */
 let binary;
 
-/**
- * @param {string|object} config
- * @return {Uint8Array}
- */
-export async function createUnityPackage(config) {
-  if (!binary) binary = (await wasmBinary()).instance.exports;
-  return decodeWasmResult(createPackageWasm(encodeWasmInput(config)));
-}
-
 async function wasmBinary() {
   const wasmData = fetch(new URL('./vpai_creator.wasm', import.meta.url));
-  return await (WebAssembly.instantiateStreaming ?
-    WebAssembly.instantiateStreaming(wasmData) :
-    WebAssembly.instantiate(await (await wasmData).arrayBuffer()));
+  return WebAssembly.instantiateStreaming
+    ? WebAssembly.instantiateStreaming(wasmData)
+    : WebAssembly.instantiate(await (await wasmData).arrayBuffer());
 }
 
 function encodeWasmInput(config) {
@@ -29,32 +21,47 @@ function encodeWasmInput(config) {
 
 function createPackageWasm(jsonBin) {
   if (!binary) throw new Error('WASM binary not initialized.');
-  const { memory, alloc_memory, free_memory, create_unitypackage_wasm } = binary;
-  const ptr = alloc_memory(jsonBin.byteLength);
+  const {
+    memory,
+    alloc_memory: allocMemory,
+    free_memory: freeMemory,
+    create_unitypackage_wasm: createUnityPackageWasm,
+  } = binary;
+  const ptr = allocMemory(jsonBin.byteLength);
   try {
     const jsonBuf = new Uint8Array(memory.buffer, ptr, jsonBin.byteLength);
     jsonBuf.set(jsonBin);
-    return create_unitypackage_wasm(ptr, jsonBin.byteLength);
+    return createUnityPackageWasm(ptr, jsonBin.byteLength);
   } finally {
-    free_memory(ptr);
+    freeMemory(ptr);
   }
 }
 
 function decodeWasmResult(resultPtr) {
   if (!binary) throw new Error('WASM binary not initialized.');
-  const { memory, free_memory } = binary;
+  const { memory, free_memory: freeMemory } = binary;
   const [msgPtr, msgLen] = new Uint32Array(memory.buffer, resultPtr, 2);
   try {
     const msg = new Uint8Array(memory.buffer, msgPtr, msgLen);
-    if (!!(new Uint8Array(memory.buffer, resultPtr + 8, 1)[0]))
+    if (new Uint8Array(memory.buffer, resultPtr + 8, 1)[0]) {
       throw new Error(new TextDecoder().decode(msg));
+    }
     // Copy the result out of wasm memory so it stays valid after future allocations.
     const output = new Uint8Array(msgLen);
     output.set(msg);
     return output;
   } finally {
-    free_memory(msgPtr);
+    freeMemory(msgPtr);
   }
+}
+
+/**
+ * @param {string|object} config
+ * @return {Uint8Array}
+ */
+export async function createUnityPackage(config) {
+  if (!binary) binary = (await wasmBinary()).instance.exports;
+  return decodeWasmResult(createPackageWasm(encodeWasmInput(config)));
 }
 
 /**
