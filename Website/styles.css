@@ -180,9 +180,9 @@ h1 {
   min-width: 11rem;
 }
 
-.overlay {
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+fluent-dialog::part(overlay) {
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .m-0 {
