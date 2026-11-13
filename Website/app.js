@@ -97,6 +97,9 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
 
     const sortedVersions = [...versionList].sort(getVersionComparator(semverLibrary));
     const latestStableVersion = getDefaultVersion(versionList, semverLibrary) ?? sortedVersions[0];
+    const latestUnstableVersion = sortedVersions.find(
+      (version) => semverLibrary.valid(version) && semverLibrary.prerelease(version),
+    ) ?? null;
     const selectedVersion = latestStableVersion;
 
     packageIndex[packageId] = {
@@ -133,6 +136,7 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
       ),
       sortedVersions,
       latestStableVersion,
+      latestUnstableVersion,
       selectedVersion,
     };
   });
@@ -441,9 +445,22 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
       return;
     }
     const packageData = PACKAGES[packageId];
-    const selectedVersion = version === null ? packageData.latestStableVersion : version;
+    let selectedVersion = version;
+    switch (version) {
+      case null:
+      case 'stable':
+      case 'latest':
+        selectedVersion = packageData.latestStableVersion;
+        break;
+      case 'unstable':
+      case 'prerelease':
+      case 'pre':
+      case 'next':
+        selectedVersion = packageData.latestUnstableVersion;
+        break;
+    }
     if (!hasOwn(packageData.versions, selectedVersion)) {
-      console.error(`Unknown version "${selectedVersion}" for package ${packageId}.`);
+      console.error(`Unknown version "${version ?? selectedVersion}" for package ${packageId}.`);
       closePackageInfo();
       return;
     }
