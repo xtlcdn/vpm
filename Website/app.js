@@ -179,7 +179,27 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
   const packageInfoDownloadInstallerLabel = document.getElementById('packageInfoDownloadInstallerLabel');
 
   let activeInfoPackageId = null;
+  let packagesLoaded = false;
+  let lastAppliedHash = null;
   const packageTypeCache = {};
+
+  const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+  const packageHash = (packageId, version) => `#${encodeURIComponent(packageId)}${version ? `@${encodeURIComponent(version)}` : ''}`;
+  const selectedPackageHash = (packageId) => {
+    const packageData = PACKAGES[packageId];
+    const version = packageData.selectedVersion === packageData.latestStableVersion
+      ? null
+      : packageData.selectedVersion;
+    return packageHash(packageId, version);
+  };
+
+  // Fluent updates its option list asynchronously after the children change.
+  packageInfoVersionSelect.shadowRoot?.querySelector('slot:not([name])')
+    ?.addEventListener('slotchange', () => {
+      if (activeInfoPackageId) {
+        packageInfoVersionSelect.value = PACKAGES[activeInfoPackageId].selectedVersion;
+      }
+    });
 
   const getSelectedVersionInfo = (packageId) => {
     const packageInfo = PACKAGES[packageId];
@@ -296,22 +316,16 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
     }
   };
 
-  let openPackageInfo;
-
   const renderPackageDependencies = (dependencies) => {
     packageInfoDependencies.innerHTML = '';
     Object.entries(asObject(dependencies)).forEach(([name, version]) => {
       const depRow = document.createElement('li');
       depRow.classList.add('mb-2');
       const dependencyLink = document.createElement('a');
-      const isInternalPackage = Boolean(PACKAGES[name]);
+      const isInternalPackage = hasOwn(PACKAGES, name);
       dependencyLink.textContent = name;
       if (isInternalPackage) {
-        dependencyLink.href = '###';
-        dependencyLink.addEventListener('click', (event) => {
-          event.preventDefault();
-          openPackageInfo(name);
-        });
+        dependencyLink.href = selectedPackageHash(name);
       } else {
         dependencyLink.href = `https://vpm-catalog.vercel.app/packages/${encodeURIComponent(name)}`;
         dependencyLink.target = '_blank';
@@ -374,6 +388,7 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
       const option = document.createElement('fluent-option');
       option.value = version;
       option.textContent = version;
+      if (version === packageData.selectedVersion) option.setAttribute('selected', '');
       packageInfoVersionSelect.appendChild(option);
     });
     packageInfoVersionSelect.value = packageData.selectedVersion;
@@ -394,15 +409,60 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
     updatePackageInfoModalHeight();
   }
 
-  openPackageInfo = (packageId) => {
-    if (!PACKAGES[packageId]) {
-      console.error(`Did not find package ${packageId}.`, PACKAGES);
+  const applyLocation = () => {
+    if (!packagesLoaded || lastAppliedHash === window.location.hash) return;
+    const hash = window.location.hash;
+    lastAppliedHash = hash;
+    const closePackageInfo = () => {
+      activeInfoPackageId = null;
+      packageInfoModal.hidden = true;
+    };
+    if (!hash.startsWith('#')) {
+      closePackageInfo();
       return;
     }
+
+    const route = hash.slice(1);
+    const separator = route.indexOf('@');
+    let packageId;
+    let version;
+    try {
+      packageId = decodeURIComponent(separator < 0 ? route : route.slice(0, separator));
+      version = separator < 0 ? null : decodeURIComponent(route.slice(separator + 1));
+    } catch (error) {
+      console.error(`Invalid package link "${hash}".`, error);
+      closePackageInfo();
+      return;
+    }
+
+    if (!hasOwn(PACKAGES, packageId)) {
+      console.error(`Did not find package "${packageId}" from link "${hash}".`);
+      closePackageInfo();
+      return;
+    }
+    const packageData = PACKAGES[packageId];
+    const selectedVersion = version === null ? packageData.latestStableVersion : version;
+    if (!hasOwn(packageData.versions, selectedVersion)) {
+      console.error(`Unknown version "${selectedVersion}" for package ${packageId}.`);
+      closePackageInfo();
+      return;
+    }
+    packageData.selectedVersion = selectedVersion;
     activeInfoPackageId = packageId;
     renderPackageInfo(packageId);
     packageInfoModal.hidden = false;
   };
+
+  const navigateToHash = (hash) => {
+    if (window.location.hash === hash) return;
+    const url = new URL(window.location.href);
+    url.hash = hash;
+    window.history.pushState(null, '', url);
+    applyLocation();
+  };
+
+  window.addEventListener('popstate', applyLocation);
+  window.addEventListener('hashchange', applyLocation);
 
   const createPackageRow = (packageId) => {
     const packageVersionInfo = getLatestStableVersionInfo(packageId);
@@ -533,7 +593,11 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
     const infoButton = event.target.closest('.rowPackageInfoButton');
     if (infoButton) {
       const packageId = infoButton.dataset?.packageId;
-      openPackageInfo(packageId);
+      if (!hasOwn(PACKAGES, packageId)) {
+        console.error(`Did not find package ${packageId}.`, PACKAGES);
+        return;
+      }
+      navigateToHash(selectedPackageHash(packageId));
     }
   });
 
@@ -578,18 +642,17 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
   });
 
   packageInfoModalClose.addEventListener('click', () => {
-    packageInfoModal.hidden = true;
+    navigateToHash('');
   });
 
   packageInfoVersionSelect.addEventListener('change', ({ target }) => {
     if (!activeInfoPackageId) return;
     const selectedVersion = target.value;
-    if (!PACKAGES[activeInfoPackageId]?.versions[selectedVersion]) {
+    if (!hasOwn(PACKAGES[activeInfoPackageId].versions, selectedVersion)) {
       console.error(`Unknown version "${selectedVersion}" for package ${activeInfoPackageId}.`);
       return;
     }
-    PACKAGES[activeInfoPackageId].selectedVersion = selectedVersion;
-    renderPackageInfo(activeInfoPackageId);
+    navigateToHash(packageHash(activeInfoPackageId, selectedVersion));
   });
 
   packageInfoDownloadZip.addEventListener('click', () => {
@@ -644,6 +707,8 @@ const buildPackageIndex = (packages, semverLibrary, listingJsonUrl) => {
       Object.assign(PACKAGES, packageIndex);
       Object.keys(packageTypeCache).forEach((key) => delete packageTypeCache[key]);
       renderPackageRows();
+      packagesLoaded = true;
+      applyLocation();
       if (listing.name) {
         document.title = `${listing.name} - ${document.title}`;
       }
